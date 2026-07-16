@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing URL Detective Game</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .game-container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        h1 {
+            color: #2c3e50;
+            margin-top: 0;
+        }
+        .score-board {
+            font-size: 1.1em;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        .url-box {
+            background-color: #edf2f7;
+            padding: 20px;
+            border-radius: 8px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1.1em;
+            word-break: break-all;
+            margin-bottom: 25px;
+            border: 2px solid #cbd5e0;
+        }
+        .highlight-fake {
+            background-color: #fed7d7;
+            color: #c53030;
+            font-weight: bold;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .btn-container {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 25px;
+        }
+        button {
+            padding: 12px 28px;
+            font-size: 1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-real {
+            background-color: #48bb78;
+            color: white;
+        }
+        .btn-real:hover { background-color: #38a169; }
+        .btn-fake {
+            background-color: #e53e3e;
+            color: white;
+        }
+        .btn-fake:hover { background-color: #c53030; }
+        
+        .btn-next {
+            background-color: #3182ce;
+            color: white;
+            display: none;
+            margin: 0 auto;
+        }
+        .btn-next:hover { background-color: #2b6cb0; }
+        
+        .btn-restart {
+            background-color: #805ad5;
+            color: white;
+            display: none;
+            margin: 0 auto;
+        }
+        .btn-restart:hover { background-color: #6b46c1; }
+
+        .feedback {
+            font-size: 1.1em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            min-height: 24px;
+        }
+        .explanation {
+            font-size: 0.95em;
+            color: #4a5568;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            text-align: left;
+            background-color: #f7fafc;
+            padding: 15px;
+            border-left: 4px solid #4a5568;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1>🚨 URL Detective</h1>
+    <div class="score-board">Score: <span id="score">0</span> / <span id="total">0</span></div>
+    
+    <div class="url-box" id="url-display">Connecting to GitHub to load URLs...</div>
+    
+    <div class="feedback" id="feedback"></div>
+    <div class="explanation" id="explanation"></div>
+
+    <div class="btn-container" id="action-buttons" style="display: none;">
+        <button class="btn-real" onclick="checkAnswer(false)">✅ Legitimate</button>
+        <button class="btn-fake" onclick="checkAnswer(true)">❌ Phishing Fake!</button>
+    </div>
+    
+    <button class="btn-next" id="next-btn" onclick="nextQuestion()">Next URL ➡️</button>
+    <button class="btn-restart" id="restart-btn" onclick="startNewGame()">🔄 Play Again</button>
+</div>
+
+<script>
+    let fullDataset = [];
+    let activeDataset = [];
+    const MAX_QUESTIONS = 10;
+    
+    let currentIndex = 0;
+    let score = 0;
+
+    const LIVE_DATA_URL = "https://raw.githubusercontent.com/LogicIronman/Fishing_game/main/A.json";
+
+    const urlDisplay = document.getElementById('url-display');
+    const feedback = document.getElementById('feedback');
+    const explanation = document.getElementById('explanation');
+    const actionButtons = document.getElementById('action-buttons');
+    const nextBtn = document.getElementById('next-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const scoreText = document.getElementById('score');
+    const totalText = document.getElementById('total');
+
+    // 1. Fetch data from your GitHub repository ONCE
+    async function fetchOnlineData() {
+        try {
+            const response = await fetch(LIVE_DATA_URL);
+            
+            if (!response.ok) {
+                throw new Error("Network response was not ok: " + response.statusText);
+            }
+            
+            fullDataset = await response.json();
+            
+            // Kick off the first game
+            startNewGame();
+        } catch (error) {
+            urlDisplay.innerHTML = "⚠️ Error loading live data. Please check if your JSON file is formatted correctly on GitHub.";
+            console.error("Fetch error:", error);
+        }
+    }
+
+    // 2. Setup a fresh set of 10 questions
+    function startNewGame() {
+        // Shuffle the full master list of URLs
+        fullDataset = fullDataset.sort(() => Math.random() - 0.5);
+        
+        // Take just the first 10 URLs for this round
+        activeDataset = fullDataset.slice(0, MAX_QUESTIONS);
+        
+        // Reset trackers
+        currentIndex = 0;
+        score = 0;
+        
+        // Hide the restart button and load the first question
+        restartBtn.style.display = "none";
+        loadQuestion();
+    }
+
+    // 3. Load the current question into the UI
+    function loadQuestion() {
+        // Check if we reached our max limit of 10 questions
+        if (currentIndex >= activeDataset.length) {
+            urlDisplay.innerHTML = "🎉 Investigation Complete!";
+            feedback.innerHTML = `Final Score: ${score} out of ${activeDataset.length}`;
+            explanation.style.display = "none";
+            actionButtons.style.display = "none";
+            nextBtn.style.display = "none";
+            
+            // Show the play again button
+            restartBtn.style.display = "block";
+            return;
+        }
+
+        const currentData = activeDataset[currentIndex];
+        urlDisplay.textContent = currentData.url;
+        feedback.textContent = "";
+        explanation.style.display = "none";
+        actionButtons.style.display = "flex";
+        nextBtn.style.display = "none";
+        
+        totalText.textContent = activeDataset.length;
+        scoreText.textContent = score;
+    }
+
+    // 4. Handle the user's guess
+    function checkAnswer(userGuessedPhishing) {
+        const currentData = activeDataset[currentIndex];
+        actionButtons.style.display = "none";
+        nextBtn.style.display = "block";
+        explanation.style.display = "block";
+
+        if (userGuessedPhishing === currentData.isPhishing) {
+            feedback.textContent = "🎯 CORRECT DETECTIVE!";
+            feedback.style.color = "#38a169";
+            score++;
+            scoreText.textContent = score;
+        } else {
+            feedback.textContent = "💥 WRONG! You fell for it.";
+            feedback.style.color = "#e53e3e";
+        }
+
+        if (currentData.isPhishing && currentData.highlightedHtml) {
+            urlDisplay.innerHTML = currentData.highlightedHtml;
+        }
+        
+        explanation.textContent = currentData.explanation;
+    }
+
+    // 5. Move to next question
+    function nextQuestion() {
+        currentIndex++;
+        loadQuestion();
+    }
+
+    // Start everything when the page loads
+    fetchOnlineData();
+</script>
+
+</body>
+</html>
